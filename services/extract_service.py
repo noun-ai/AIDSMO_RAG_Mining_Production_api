@@ -8,6 +8,8 @@ from utils.helpers import build_evidence
 
 DATA_DIR = Path(os.getenv("DATA_DIR", "./data"))
 API_KEY = os.getenv("OPENAI_API_KEY")
+print(f"🔑 DEBUG: API_KEY chargée = '{API_KEY}'")
+print(f"🔑 DEBUG: Longueur = {len(API_KEY) if API_KEY else 0} caractères")
 OUTPUT_MODE = os.getenv("OUTPUT_LANGUAGE_MODE", "same_as_doc")
 
 # Questions prédéfinies (exactement comme votre notebook)
@@ -26,13 +28,29 @@ ENGLISH_QS = [
     "What is a concise summary of this book?",
     "What are the most important terms in this book?"
 ]
+SYSTEM_AR = """أنت مساعد أكاديمي متخصص. استخدم الأدلة النصية فقط. 
 
-SYSTEM_AR = "أنت مساعد أكاديمي. استخدم الأدلة النصية فقط. إذا غابت المعلومة، اكتب: غير متوفر بوضوح في النص."
+**تعليمات مهمة للملخص (resume):**
+- يجب أن يكون الملخص نصاً متماسكاً ومتدفقاً (200-400 كلمة على الأقل)
+- اكتب في فقرات متعددة بأسلوب سردي طبيعي
+- لا تستخدم الترقيم (1، 2، 3) أو النقاط (•)
+- استخدم انتقالات سلسة بين الأفكار والفقرات
+- قم بتغطية جميع المواضيع الرئيسية والأفكار الأساسية
+- إذا غابت المعلومة، اكتب: غير متوفر بوضوح في النص"""
 
-SYSTEM_EN = "You are an academic assistant. Use only the provided evidence. If information is missing, answer: Not clearly available in the text."
+SYSTEM_EN = """You are an academic assistant. Use only the provided evidence.
 
-def openai_chat(system_prompt: str, user_prompt: str, temperature: float = 0.1) -> str:
-    """Appel OpenAI REST avec retry (comme votre code)"""
+**Important instructions for resume (summary):**
+- The summary must be coherent, flowing narrative text (at least 200-400 words)
+- Write in multiple paragraphs using natural prose style
+- Do NOT use numbering (1, 2, 3) or bullet points (•)
+- Use smooth transitions between ideas and paragraphs
+- Cover all main topics and key ideas naturally
+- If information is missing, answer: Not clearly available in the text"""
+
+# la température depuis 0.1 à 0.3
+def openai_chat(system_prompt: str, user_prompt: str, temperature: float = 0.3, max_tokens: int = 4000) -> str:
+    """Appel OpenAI REST avec retry - TEMPÉRATURE AUGMENTÉE + max_tokens"""
     headers = {
         "Authorization": f"Bearer {API_KEY}",
         "Content-Type": "application/json"
@@ -40,6 +58,7 @@ def openai_chat(system_prompt: str, user_prompt: str, temperature: float = 0.1) 
     
     payload = {
         "model": "gpt-4o-mini",
+        "max_tokens": max_tokens,  # Nouveau paramètre
         "temperature": temperature,
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -85,7 +104,7 @@ def safe_json_parse(txt: str) -> Dict:
 
 def summarize_and_qa(doc_id: str, md_text: str) -> Dict:
     """
-    Extraction nobda/résumé/mots_cles/answers (logique exacte de votre notebook)
+    Extraction nobda/résumé/mots_cles/answers - VERSION AMÉLIORÉE POUR RÉSUMÉS PLUS LONGS
     """
     # Détection langue document
     lang_doc = detect_lang(md_text)
@@ -98,8 +117,9 @@ def summarize_and_qa(doc_id: str, md_text: str) -> Dict:
     else:
         out_lang = lang_doc
     
-    # Evidence TF-IDF
-    evidence = build_evidence(md_text, lang=lang_doc, top_k=40)
+    # Evidence TF-IDF 
+    # Remplacer top_k=40 par top_k=120 pour plus de contexte
+    evidence = build_evidence(md_text, lang=lang_doc, top_k=120)
     
     if not evidence:
         return {
@@ -122,9 +142,9 @@ def summarize_and_qa(doc_id: str, md_text: str) -> Dict:
 
 {{
   "title": null | str,
-  "nobda": str,
-  "resume": str,
-  "mots_cles": [str, ...],
+  "nobda": str (ملخص قصير 50-100 كلمة),
+  "resume": str (ملخص مفصل وشامل 200-400 كلمة - يجب أن يغطي جميع المواضيع الرئيسية بفقرات متعددة),
+  "mots_cles": [str, ...] (as much as you find relevant),
   "answers": {{
     "q1": "{questions[0]}",
     "q2": "{questions[1]}",
@@ -133,6 +153,17 @@ def summarize_and_qa(doc_id: str, md_text: str) -> Dict:
     "q5": "{questions[4]}"
   }}
 }}
+
+**ملاحظة مهمة جداً:** الملخص (resume) يجب أن يكون نصاً متماسكاً ومتدفقاً في فقرات متعددة (بدون ترقيم أو نقاط). اكتب نصاً سردياً طبيعياً يغطي: السياق العام والخلفية، ثم المواضيع والأفكار الرئيسية، المنهجية أو النهج المتبع، النتائج والاستنتاجات الرئيسية، وأخيراً الأهمية والتطبيقات. استخدم انتقالات طبيعية بين الأفكار.
+
+**مثال على الشكل المطلوب:**
+"resume": "تتناول هذه الورقة موضوع... في سياق... وتهدف إلى...
+
+تستعرض الدراسة عدة مواضيع رئيسية منها... و... كما تطرح...
+
+من خلال المنهجية المتبعة... توصلت الورقة إلى...
+
+تكمن أهمية هذا البحث في..."
 
 [الأدلة]
 {evidence_text}
@@ -145,9 +176,9 @@ Use ONLY the evidence to produce JSON:
 
 {{
   "title": null | str,
-  "nobda": str,
-  "resume": str,
-  "mots_cles": [str, ...],
+  "nobda": str (brief abstract 50-100 words),
+  "resume": str (detailed comprehensive summary 200-400 words - flowing narrative without numbering, in multiple paragraphs),
+  "mots_cles": [str, ...] (as much as you find relevant),
   "answers": {{
     "q1": "{questions[0]}",
     "q2": "{questions[1]}",
@@ -157,12 +188,25 @@ Use ONLY the evidence to produce JSON:
   }}
 }}
 
+**Very important note:** The summary (resume) must be a coherent, flowing narrative text in multiple paragraphs (no numbering or bullet points). Write natural prose that covers: general context and background, then main topics and key ideas, methodology or approach taken, main findings and conclusions, and finally significance and applications. Use natural transitions between ideas.
+
+**Example of desired format:**
+"resume": "This paper addresses the topic of... within the context of... and aims to...
+
+The study examines several main topics including... and... It also presents...
+
+Through the methodology employed... the paper concludes that...
+
+The significance of this research lies in..."
+
+
 [Evidence]
 {evidence_text}
 """
     
     # Appel OpenAI
-    response = openai_chat(system, user)
+    # MODIFIÉ: Appel OpenAI avec température augmentée (0.3) et max_tokens (4000)
+    response = openai_chat(system, user, temperature=0.3, max_tokens=4000)
     data = safe_json_parse(response)
     
     # Valeurs par défaut

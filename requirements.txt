@@ -1,0 +1,14 @@
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+python-multipart
+python-dotenv
+httpx
+sentence-transformers
+faiss-cpu
+docling
+numpy<2.0.0
+pydantic>=2.6.0,<3.0.0
+pdf2image
+Pillow
+torch
+transformers
